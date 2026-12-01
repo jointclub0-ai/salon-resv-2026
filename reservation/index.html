@@ -354,6 +354,69 @@
       }
     };
 
+    // ── CSV ダウンロード ──────────────────────────────────────
+    // 予約1件を1行にして、商品ごとの本数・合計本数・合計金額を並べる。
+    // Excel で文字化けしないよう UTF-8（BOM付き）で書き出す。
+    const csvCell = v => {
+      let t = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;   // Excel の数式として実行されないように
+      return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const two = n => String(n).padStart(2, "0");
+    const fmtDateTime = d => d ? `${d.getFullYear()}/${two(d.getMonth()+1)}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}` : "";
+
+    function buildReservationsCsv() {
+      const rows = [["No", "予約日時", "お名前", ...PRODUCTS.map(p => p.id), "合計本数", "合計金額"]];
+      const sorted = [...reservations].sort((a,b) => (a.timestamp?.seconds||0) - (b.timestamp?.seconds||0));
+      const sums = Object.fromEntries(PRODUCTS.map(p => [p.id, 0]));
+      let sumItems = 0, sumPrice = 0;
+      sorted.forEach((r, i) => {
+        const qty = PRODUCTS.map(p => {
+          const q = (r.items || []).filter(it => it.productId === p.id)
+            .reduce((a, it) => a + (Number(it.quantity) || 0), 0);
+          sums[p.id] += q;
+          return q;
+        });
+        const items = qty.reduce((a,b) => a + b, 0);
+        const price = Number(r.totalPrice) || 0;
+        sumItems += items; sumPrice += price;
+        rows.push([i + 1, fmtDateTime(r.timestamp?.toDate?.()), r.customerName, ...qty, items, price]);
+      });
+      rows.push(["", "", "合計", ...PRODUCTS.map(p => sums[p.id]), sumItems, sumPrice]);
+      rows.push(["", "", "予約特価（税込）", ...PRODUCTS.map(p => p.price), "", ""]);
+      return "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    }
+
+    window.downloadCsv = async () => {
+      if (!adminUnlocked) return;
+      if (reservations.length === 0) { alert("予約データがありません。"); return; }
+      const d = new Date();
+      const filename = `reservations_${d.getFullYear()}${two(d.getMonth()+1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}.csv`;
+      const blob = new Blob([buildReservationsCsv()], { type: "text/csv;charset=utf-8" });
+
+      // スマホ（LINE 内ブラウザなど）は共有シートで「ファイルに保存」やトークに送れるようにする
+      try {
+        const file = new File([blob], filename, { type: "text/csv" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+          return;
+        }
+      } catch (e) {
+        if (e?.name === "AbortError") return;   // 共有シートを閉じただけ
+        console.warn("共有に失敗したのでダウンロードに切り替えます:", e);
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+      if (liffInitialized && liff.isInClient()) {
+        setTimeout(() => alert("保存されない場合は、右上の「︙」→「ブラウザで開く」からもう一度お試しください。"), 800);
+      }
+    };
+
     // ── 全データリセット ──────────────────────────────────────
     window.resetAllData = async () => {
       if (!confirm("⚠️ 全ての予約データを削除します。\n次のキャンペーン用にリセットしますか？")) return;
@@ -559,7 +622,7 @@
 
       <!-- 予約台帳 -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-        <div class="p-5 border-b border-slate-50 flex items-center justify-between">
+        <div class="p-5 border-b border-slate-50 flex flex-wrap items-center justify-between gap-3">
           <h3 class="font-bold text-slate-800 flex items-center gap-2">
             <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -567,7 +630,11 @@
             </svg>
             予約台帳（<span id="reservationCount">0</span>名）
           </h3>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
+            <button onclick="downloadCsv()"
+              class="text-xs px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-100 hover:bg-emerald-100 transition-colors font-medium">
+              ⬇️ CSVダウンロード
+            </button>
             <button onclick="resetAllData()"
               class="text-xs px-3 py-1.5 bg-red-50 text-red-500 rounded-lg border border-red-100 hover:bg-red-100 transition-colors font-medium">
               🔄 次のキャンペーンにリセット
