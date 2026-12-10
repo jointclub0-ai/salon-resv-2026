@@ -397,7 +397,9 @@
       // スマホ（LINE 内ブラウザなど）は共有シートで「ファイルに保存」やトークに送れるようにする
       try {
         const file = new File([blob], filename, { type: "text/csv" });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        // パソコンでは共有メニューを出さず、そのままダウンロードする
+        const isMobile = (liffInitialized && liff.isInClient()) || /iPhone|iPad|Android/i.test(navigator.userAgent);
+        if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], title: filename });
           return;
         }
