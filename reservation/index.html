@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Repeater Fair 2026 Winter – 予約フォーム</title>
+  <title>ルリーク限定セット – 予約フォーム</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/versions/2.31.1/sdk.js"></script>
   <script type="module">
@@ -27,19 +27,12 @@
     const db = getFirestore(app);
     const APP_ID = "salon-resv-2026";
     // 予約受付の締め切り（この日時以降は受付終了画面を表示。Firestore ルールでも同じ日時で制限）
-    const DEADLINE = new Date("2026-12-01T00:00:00+09:00");
+    const DEADLINE = new Date("2026-12-28T00:00:00+09:00");  // 12/27（日）いっぱいまで
     const isClosed = () => Date.now() >= DEADLINE.getTime();
 
     const PRODUCTS = [
-      { id: "W_SH_1000",  name: "シャンプー ［W］オリジナル（乾燥ケア）1000ml",         listPrice: 8800, price: 7040, img: "w-shampoo.jpg" },
-      { id: "W_TR_1000",  name: "トリートメント ［W］オリジナル（乾燥ケア）1000ml",      listPrice: 9680, price: 7740, img: "w-treatment.jpg" },
-      { id: "OK_SH_1000", name: "シャンプー ［オイルK］オリジナル（うねりケア）1000ml",  listPrice: 9020, price: 7210, img: "w-shampoo.jpg" },
-      { id: "OK_TR_1000", name: "トリートメント ［オイルK］オリジナル（うねりケア）1000ml", listPrice: 10560, price: 8440, img: "w-treatment.jpg" },
-      { id: "06",         name: "アウトバストリートメント 06  100ml",                   listPrice: 2200, price: 1760, img: "outbath06.jpg" },
-      { id: "W_SH_700",   name: "シャンプー ［W］オリジナル（乾燥ケア）700ml",          listPrice: 7850, price: 6280, img: "oilk-shampoo.jpg" },
-      { id: "W_TR_700",   name: "トリートメント ［W］オリジナル（乾燥ケア）700ml",       listPrice: 8470, price: 6770, img: "oilk-treatment.jpg" },
-      { id: "OK_SH_700",  name: "シャンプー ［オイルK］オリジナル（うねりケア）700ml",   listPrice: 7950, price: 6360, img: "oilk-shampoo.jpg" },
-      { id: "OK_TR_700",  name: "トリートメント ［オイルK］オリジナル（うねりケア）700ml", listPrice: 9240, price: 7390, img: "oilk-treatment.jpg" },
+      // listPrice は通常セット価格（6,820＋9,680）、price は限定セット価格（いずれも税込）
+      { id: "LUREAQU_SET", name: "ルリーク限定セット（インテンシブリペアジェル20g＋セラムブースター）", listPrice: 16500, price: 13200, img: "lureaqu-set.jpg" },
     ];
 
     // ── 状態 ───────────────────────────────────────────────────
@@ -139,7 +132,7 @@
             const itemLines = items.map(it =>
               `・${it.productName}　×${it.quantity}　¥${it.subtotal.toLocaleString("ja-JP")}`
             ).join("\n");
-            const msg = `【ご予約確認】Repeater Fair 2026 Winter\n\n${name} 様\nご予約ありがとうございます！\n\n─────────────\n${itemLines}\n─────────────\n合計：¥${total().toLocaleString("ja-JP")}\n\n12月5日（土）以降のご来店時にお渡しいたします。\nお会いできるのを楽しみにしております！\njoint club`;
+            const msg = `【ご予約確認】ルリーク限定セット\n\n${name} 様\nご予約ありがとうございます！\n\n─────────────\n${itemLines}\n─────────────\n合計：¥${total().toLocaleString("ja-JP")}（税込）\n\n1月6日（水）以降、店頭でお渡しいたします。\n代金はお渡しのときにいただきます。\n※12月31日（木）〜1月5日（火）は年末年始休業です。\njoint club`;
             // 2通目はLINE公式アカウントの自動応答（キーワード完全一致）用
             await liff.sendMessages([
               { type: "text", text: msg },
@@ -152,8 +145,10 @@
 
         showThanks();
       } catch (e) {
-        if (e?.code === "permission-denied") { showClosed(); return; }
-        alert("送信エラーが発生しました。もう一度お試しください。");
+        // 締め切り後の拒否だけ受付終了画面にする。
+        // 締め切り前の permission-denied はルール設定の問題なので、エラーとして扱う。
+        if (e?.code === "permission-denied" && isClosed()) { showClosed(); return; }
+        alert(`送信エラーが発生しました。お手数ですが、お電話またはLINEでご連絡ください。（${e?.code || "unknown"}）`);
         console.error(e);
       } finally {
         document.getElementById("submitBtn").disabled = false;
@@ -163,7 +158,7 @@
 
     // ── 数量変更 ───────────────────────────────────────────────
     window.updateQty = (id, delta) => {
-      quantities[id] = Math.max(0, Math.min(10, quantities[id] + delta));
+      quantities[id] = Math.max(0, quantities[id] + delta);  // 上限なし（2026-12 ルリーク限定セット）
       renderForm();
     };
 
@@ -243,7 +238,7 @@
           <div class="p-3 flex flex-col justify-between flex-1">
             <div>
               <h4 class="font-bold text-slate-800 text-xs leading-tight">${p.name}</h4>
-              <p class="text-[11px] text-slate-400 mt-1">定価 <span class="line-through">¥${fmt(p.listPrice)}</span></p>
+              <p class="text-[11px] text-slate-400 mt-1">通常価格 <span class="line-through">¥${fmt(p.listPrice)}</span></p>
               <p class="text-sm font-bold text-red-500 leading-tight">
                 ¥${fmt(p.price)}
                 <span class="ml-1 text-[10px] bg-red-500 text-white px-1.5 py-0.5 rounded align-middle">${offPct(p)}%OFF</span>
@@ -268,8 +263,8 @@
       document.getElementById("totalPrice").textContent = `¥${fmt(total())}`;
       const saved = listTotal() - total();
       document.getElementById("totalSaved").textContent =
-        saved > 0 ? `定価 ¥${fmt(listTotal())} より ¥${fmt(saved)} おトク` : "";
-      document.getElementById("totalCount").textContent = `${count()}本`;
+        saved > 0 ? `通常価格 ¥${fmt(listTotal())} より ¥${fmt(saved)} おトク` : "";
+      document.getElementById("totalCount").textContent = `${count()}セット`;
 
       // ボタン制御
       const btn = document.getElementById("submitBtn");
@@ -295,7 +290,7 @@
             <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">${p.id}</p>
             <div class="flex items-baseline gap-1 mt-1">
               <span class="text-3xl font-bold text-slate-800">${qty}</span>
-              <span class="text-xs text-slate-500 font-medium">本</span>
+              <span class="text-xs text-slate-500 font-medium">セット</span>
             </div>
             <p class="text-xs text-slate-400 mt-2 font-medium">売上予測: ¥${fmt(qty * p.price)}</p>
           </div>
@@ -453,7 +448,7 @@
   <!-- ナビ -->
   <nav class="bg-white border-b sticky top-0 z-10 shadow-sm">
     <div class="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
-      <h1 class="font-bold text-lg text-slate-800 truncate">Repeater Fair 2026 Winter</h1>
+      <h1 class="font-bold text-lg text-slate-800 truncate">ルリーク限定セット ご予約</h1>
       <div class="flex bg-slate-100 p-1 rounded-lg">
         <button id="tabCustomer" onclick="showTab('customer')"
           class="px-3 py-1.5 rounded-md text-xs font-medium transition-all bg-white shadow-sm text-slate-800">
@@ -497,11 +492,11 @@
       <!-- 受付終了画面（DEADLINE 以降に表示） -->
       <div id="closedView" class="hidden max-w-md mx-auto">
         <div class="bg-white p-8 rounded-3xl shadow-xl text-center space-y-5">
-          <p class="text-[10px] font-bold tracking-widest text-slate-400 uppercase">Repeater Fair 2026 Winter</p>
+          <p class="text-[10px] font-bold tracking-widest text-slate-400 uppercase">LUREAQU 限定セット</p>
           <h2 class="text-2xl font-bold text-slate-800">ご予約の受付は終了しました</h2>
           <p class="text-slate-600 text-sm leading-relaxed">
             たくさんのご予約、誠にありがとうございました。<br>
-            ご予約いただいた商品は、12月5日（土）以降の<br>ご来店時にお渡しいたします。
+            ご予約いただいた商品は、1月6日（水）以降<br>店頭でお渡しいたします。
           </p>
           <p class="text-slate-400 text-xs">ご不明な点はお電話またはLINEでお問い合わせください。<br>joint club</p>
         </div>
@@ -512,20 +507,29 @@
         <!-- キャンペーン案内 -->
         <div class="bg-slate-800 text-white rounded-2xl shadow-sm p-6 space-y-4">
           <div>
-            <p class="text-[10px] font-bold tracking-widest text-slate-400 uppercase">Repeater Fair 2026 Winter</p>
-            <h2 class="text-xl font-bold mt-1">全商品 20%OFF</h2>
+            <p class="text-[10px] font-bold tracking-widest text-slate-400 uppercase">LUREAQU × joint club</p>
+            <h2 class="text-xl font-bold mt-1">ルリーク限定セット</h2>
+            <p class="text-sm text-slate-300 mt-1">数量限定</p>
           </div>
           <p class="text-sm leading-relaxed text-slate-200">
-            いつもjoint clubをご利用いただきありがとうございます。<br>
-            サロン専売のシャンプー・トリートメントを、特別価格でご予約いただけるリピーター様限定のフェアです。
+            目元・口元に、ひとつ上のケア習慣。<br>
+            濃密ポイントジェルとコンパクト美顔器の限定セットです。
+          </p>
+          <ul class="text-sm space-y-1">
+            <li>・インテンシブリペアジェル20g（6,820円）</li>
+            <li>・セラムブースター（9,680円）</li>
+          </ul>
+          <p class="text-sm leading-relaxed">
+            通常セット価格 <span class="line-through">16,500円</span>（税込）<br>
+            → <span class="font-bold text-lg">限定セット価格 13,200円</span>（税込）
           </p>
           <ul class="text-sm space-y-1.5">
-            <li>📅 予約受付：11月30日（月）まで</li>
-            <li>🛍 お渡し：12月5日（土）以降のご来店時</li>
-            <li>💳 お支払い：店頭でのお受け取り時</li>
+            <li>📅 予約受付：12月20日（日）〜12月27日（日）</li>
+            <li>🛍 お渡し：1月6日（水）以降、店頭にて</li>
+            <li>💳 お支払い：お渡しのときに店頭で</li>
           </ul>
           <p class="text-xs leading-relaxed text-slate-400">
-            乾燥が気になる方は［W］、うねり・広がりが気になる方は［オイルK］がおすすめです。
+            ※12月31日（木）〜1月5日（火）は年末年始休業です。
           </p>
         </div>
         <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
@@ -571,8 +575,8 @@
               <p id="totalSaved" class="text-xs text-amber-300 font-bold mt-1"></p>
             </div>
             <div class="text-right">
-              <p class="text-slate-400 text-xs font-bold uppercase">合計本数</p>
-              <p id="totalCount" class="text-xl font-bold">0本</p>
+              <p class="text-slate-400 text-xs font-bold uppercase">合計数</p>
+              <p id="totalCount" class="text-xl font-bold">0セット</p>
             </div>
           </div>
           <button id="submitBtn" onclick="submitReservation()" disabled
@@ -584,7 +588,7 @@
           <p id="submitHint" class="text-center text-xs text-amber-300 font-bold mt-3"></p>
           <p class="text-center text-[10px] text-slate-400 mt-4 leading-relaxed">
             ※予約後のキャンセル・変更はお電話にて承ります。<br>
-            ※お支払いは12/5（土）以降の店頭受取時となります。
+            ※お支払いは1/6（水）以降の店頭でのお受け取り時となります。
           </p>
         </div>
       </div>
@@ -602,8 +606,8 @@
           <h2 class="text-2xl font-bold text-slate-800">ご予約ありがとうございます！</h2>
           <p class="text-slate-600 text-sm">
             ご予約内容を承りました。<br>
-            12月5日（土）以降のご来店時に商品をお渡しいたします。<br>
-            お会いできるのを楽しみにしております！
+            1月6日（水）以降、店頭で商品をお渡しいたします。<br>
+            代金はお渡しのときにいただきます。
           </p>
           <button onclick="closeThanks()"
             class="w-full py-3 bg-slate-800 text-white rounded-xl font-medium hover:bg-slate-700 transition-colors">
